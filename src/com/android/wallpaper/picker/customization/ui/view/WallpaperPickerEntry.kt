@@ -24,6 +24,7 @@ import android.graphics.Path
 import android.graphics.drawable.GradientDrawable
 import android.util.AttributeSet
 import android.view.Gravity
+import android.view.View.MeasureSpec
 import android.view.ViewTreeObserver
 import android.widget.FrameLayout
 import android.widget.TextView
@@ -139,13 +140,19 @@ constructor(context: Context, attrs: AttributeSet? = null) : FrameLayout(context
                     expandedWidth = width
                     expandedHeight = height
 
-                    // Calculate collapsed dimensions based on the button size
+                    // Calculate collapsed dimensions based on the button's own size. Its
+                    // laid-out width can still be a sliver here, so it is measured unconstrained:
+                    // a collapsed pill sized from that sliver cuts its label to a letter.
+                    collapsedButton.measure(
+                        MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED),
+                        MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED),
+                    )
                     collapsedWidth =
-                        collapsedButton.width +
+                        collapsedButton.measuredWidth +
                             resources.getDimensionPixelSize(
                                 R.dimen.customization_option_container_horizontal_padding
                             ) * 4
-                    collapsedHeight = collapsedButton.height
+                    collapsedHeight = maxOf(collapsedButton.height, collapsedButton.measuredHeight)
                     onDimensionsCaptured?.invoke()
                 }
             }

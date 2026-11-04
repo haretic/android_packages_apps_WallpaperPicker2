@@ -81,6 +81,7 @@ android_library {
         "grpc-java-binder",
         "PlatformComposeSceneTransitionLayout",
         "dynamiccolors",
+        "org.lineageos.platform",
     ],
 
     resource_dirs: [

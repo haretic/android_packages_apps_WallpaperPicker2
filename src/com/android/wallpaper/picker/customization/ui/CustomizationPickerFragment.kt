@@ -34,6 +34,7 @@ import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityNodeProvider
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.widget.TextView
 import android.widget.Toolbar
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.addCallback
@@ -83,6 +84,7 @@ import com.android.wallpaper.picker.customization.ui.binder.DarkModeUpdateBinder
 import com.android.wallpaper.picker.customization.ui.binder.PackThemeSuggestedEntryBinder
 import com.android.wallpaper.picker.customization.ui.binder.PreviewPagerBinder
 import com.android.wallpaper.picker.customization.ui.binder.ToolbarBinder
+import com.android.wallpaper.picker.customization.ui.binder.WheelStylesBinder
 import com.android.wallpaper.picker.customization.ui.util.CustomizationOptionUtil
 import com.android.wallpaper.picker.customization.ui.util.CustomizationOptionUtil.CustomizationOption
 import com.android.wallpaper.picker.customization.ui.util.CustomizationOptionViewUtil
@@ -113,6 +115,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import lineageos.providers.LineageSettings
 
 @AndroidEntryPoint(AppbarFragment::class)
 class CustomizationPickerFragment :
@@ -146,6 +149,7 @@ class CustomizationPickerFragment :
     }
 
     private var fullyCollapsed = false
+    private var useWheelStyles = false
 
     private var onBackPressedCallback: OnBackPressedCallback? = null
     private lateinit var extendedWallpaperEffectsLauncher: ActivityResultLauncher<Intent>
@@ -238,6 +242,18 @@ class CustomizationPickerFragment :
         savedInstanceState: Bundle?,
     ): View {
         isMotionContainerInitialized = false
+        useWheelStyles =
+            LineageSettings.Secure.getInt(
+                requireContext().contentResolver,
+                LineageSettings.Secure.WHEEL_UI,
+                1,
+            ) != 0 &&
+                LineageSettings.Secure.getInt(
+                    requireContext().contentResolver,
+                    LineageSettings.Secure.WHEEL_STYLES,
+                    1,
+                ) != 0
+        if (useWheelStyles) return createWheelStylesView(inflater, container, savedInstanceState)
 
         // For desktop UI, use fragment_customization_picker2_desktop layout to make the whole page
         // scrollable, unlike mobile devices where only the bottom area scroll.
@@ -558,6 +574,76 @@ class CustomizationPickerFragment :
         return view
     }
 
+    private fun createWheelStylesView(
+        inflater: LayoutInflater,
+        container: ViewGroup?,
+        savedInstanceState: Bundle?,
+    ): View {
+        val view = inflater.inflate(R.layout.fragment_customization_picker_wheel, container, false)
+        val toolbarContainer: LinearLayout = view.requireViewById(R.id.toolbar_container)
+        setupToolbar(toolbarContainer)
+        val pickerContainer: MotionLayout = view.requireViewById(R.id.picker_motion_layout)
+        val floatingSheetContainer: FrameLayout =
+            view.requireViewById(R.id.customization_option_floating_sheet_container)
+        val previewViewModel = customizationPickerViewModel.basePreviewViewModel
+        previewViewModel.setWhichPreview(WallpaperConnection.WhichPreview.PREVIEW_CURRENT)
+        previewViewModel.setIsWallpaperColorPreviewEnabled(false)
+        val displaySize = displayUtils.getActiveDisplaySize(requireActivity())
+        previewViewModel.updateDisplayConfiguration(displaySize)
+        val wheelStylesBinder = WheelStylesBinder(view, displaySize)
+        val preview: ClickableMotionLayout = view.requireViewById(R.id.preview_pager)
+        bindPreviewPager(
+            rootView = view,
+            previewPagerViews = initPreviewPager(view, preview),
+            isFirstBinding = savedInstanceState == null,
+        )
+        ViewCompat.setOnApplyWindowInsetsListener(pickerContainer) { _, windowInsets ->
+            val insets = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars())
+            applyStatusBarInset(toolbarContainer, insets.top)
+            pickerContainer.setPadding(0, 0, 0, insets.bottom)
+            WindowInsetsCompat.CONSUMED
+        }
+        listOf(R.id.wheel_styles_home_header, R.id.wheel_styles_lock_header).forEach { id ->
+            ColorUpdateBinder.bind(
+                setColor = { color -> view.requireViewById<TextView>(id).setTextColor(color) },
+                color = colorUpdateViewModel.colorPrimary,
+                shouldAnimate = isOnMainScreen,
+                lifecycleOwner = viewLifecycleOwner,
+            )
+        }
+        viewLifecycleOwner.lifecycleScope.launch {
+            val data =
+                customizationPickerViewModel.customizationOptionsViewModel.customizationOptionsData
+                    .first()
+            val lockEntries = initCustomizationOptionEntries(data, view, LOCK_SCREEN)
+            val homeEntries = initCustomizationOptionEntries(data, view, HOME_SCREEN)
+            val sheets =
+                customizationOptionViewUtil.initFloatingSheet(data, floatingSheetContainer, inflater)
+            floatingSheetContainer.removeAllViews()
+            bindCustomizationPicker(
+                data,
+                pickerContainer,
+                lockEntries,
+                homeEntries,
+                sheets,
+                floatingSheetContainer,
+                null,
+                wheelStylesBinder,
+            )
+            wheelStylesBinder.bind(homeEntries, lockEntries)
+        }
+        activity?.onBackPressedDispatcher?.let { dispatcher ->
+            dispatcher.addCallback(viewLifecycleOwner) {
+                isEnabled =
+                    customizationPickerViewModel.customizationOptionsViewModel.handleBackPressed()
+                if (!isEnabled) dispatcher.onBackPressed()
+            }.also { onBackPressedCallback = it }
+        }
+        isMotionContainerInitialized = true
+        (view as ViewGroup).isTransitionGroup = true
+        return view
+    }
+
     private fun applyStatusBarInset(toolbarContainer: LinearLayout, statusBarHeight: Int) {
         (toolbarContainer.layoutParams as MarginLayoutParams).setMargins(0, statusBarHeight, 0, 0)
     }
@@ -745,6 +831,7 @@ class CustomizationPickerFragment :
         customizationOptionFloatingSheetViewMap: Map<CustomizationOption, View>,
         customizationFloatingSheetContainer: FrameLayout,
         packThemeSuggestedChip: PackThemeSuggestedChip?,
+        wheelStylesBinder: WheelStylesBinder? = null,
     ) {
         CustomizationPickerBinder2.bind(
             customizationOptionsData = customizationOptionsData,
@@ -757,7 +844,11 @@ class CustomizationPickerFragment :
             customizationOptionsBinder = customizationOptionsBinder,
             lifecycleOwner = viewLifecycleOwner,
             navigateToPrimary = {
-                if (pickerMotionContainer.currentState == R.id.secondary) {
+                if (wheelStylesBinder != null) {
+                    if (wheelStylesBinder.showPrimary()) {
+                        customizationPickerViewModel.customizationOptionsViewModel.resetPreview()
+                    }
+                } else if (pickerMotionContainer.currentState == R.id.secondary) {
                     // For some reasons, for transitioning to R.id.collapsed_header_primary or
                     // R.id.expanded_header_primary we need to use different methods; otherwise
                     // there will be unexpected expand or collapse of the preview after the
@@ -774,7 +865,19 @@ class CustomizationPickerFragment :
                 }
             },
             navigateToSecondary = { option ->
-                if (pickerMotionContainer.currentState != R.id.secondary) {
+                if (wheelStylesBinder != null) {
+                    customizationOptionUtil.getScreenFromOption(option)?.let {
+                        customizationPickerViewModel.selectPreviewScreen(it)
+                    }
+                    customizationOptionFloatingSheetViewMap[option]?.let { sheet ->
+                        wheelStylesBinder.showSecondary(sheet)
+                        userEventLogger.logEnterScreen(
+                            userEventLogger.transformCustomizationOptionToScreenForLogging(option)
+                        )
+                        customizationPickerViewModel.customizationOptionsViewModel
+                            .onTransitionToSecondaryScreenComplete()
+                    }
+                } else if (pickerMotionContainer.currentState != R.id.secondary) {
                     customizationOptionFloatingSheetViewMap[option]?.let { floatingSheetView ->
                         setCustomizationOptionFloatingSheet(
                             floatingSheetViewContent = floatingSheetView,
@@ -1004,7 +1107,7 @@ class CustomizationPickerFragment :
 
         // Sets up focus listeners for the lock preview and home preview to handle accessibility
         // focus events.
-        if (isDesktopUi) {
+        if (isDesktopUi && !useWheelStyles) {
             setUpPreviewCardFocusListener(
                 lockPreview.requireViewById<View>(R.id.preview_card),
                 previewPager,
@@ -1039,7 +1142,9 @@ class CustomizationPickerFragment :
         previewPagerViews: PreviewPagerViews,
         isFirstBinding: Boolean,
     ) {
-        PreviewPagerBinder.bind(previewPagerViews, customizationPickerViewModel, viewLifecycleOwner)
+        if (!useWheelStyles) {
+            PreviewPagerBinder.bind(previewPagerViews, customizationPickerViewModel, viewLifecycleOwner)
+        }
 
         ColorUpdateBinder.bind(
             setColor = { color -> previewPagerViews.lockPreviewLabel.setTextColor(color) },
@@ -1129,6 +1234,7 @@ class CustomizationPickerFragment :
             wallpaperConnectionUtils = wallpaperConnectionUtils,
             isFirstBindingDeferred = CompletableDeferred(isFirstBinding),
             onLaunchPreview = { wallpaperModel ->
+                if (useWheelStyles) customizationPickerViewModel.selectPreviewScreen(screen)
                 persistentWallpaperModelRepository.setWallpaperModel(wallpaperModel)
                 val multiPanesChecker = LargeScreenMultiPanesChecker()
                 val isMultiPanel = multiPanesChecker.isMultiPanesEnabled(appContext)
@@ -1146,11 +1252,14 @@ class CustomizationPickerFragment :
             onTransitionToScreen = { toScreen -> previewPager.transitionToScreen(toScreen) },
             onPreviewReady = { previewScreen ->
                 customizationPickerViewModel.setPreviewReady(previewScreen, true)
+                if (useWheelStyles) preview.requireViewById<View>(R.id.preview_shade).alpha = 0f
             },
             onPreviewSurfaceDestroyed = { previewScreen ->
                 customizationPickerViewModel.setPreviewReady(previewScreen, false)
+                if (useWheelStyles) preview.requireViewById<View>(R.id.preview_shade).alpha = 1f
             },
             clockViewFactory = clockViewFactory,
+            independentPreviews = useWheelStyles,
         )
     }
 
@@ -1364,6 +1473,7 @@ class CustomizationPickerFragment :
 
     private fun showPreviewPagerAndBindAlphaAnimation(previewPager: ClickableMotionLayout) {
         setPreviewPagerVisible(previewPager = previewPager, isVisible = true)
+        if (useWheelStyles) return
         PreviewAlphaAnimationBinder.bind(
             previewPager = previewPager,
             viewModel = customizationPickerViewModel,

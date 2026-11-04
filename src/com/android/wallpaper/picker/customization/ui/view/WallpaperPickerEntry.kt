@@ -110,24 +110,27 @@ constructor(context: Context, attrs: AttributeSet? = null) : FrameLayout(context
         clipChildren = false
         clipToPadding = false
 
-        // For desktop UI, the wallpaper entry does not expand and collapse when scrolling. It is
-        // either initially expanded if there are carousel items or collapsed if no items.
-        if (!shouldShowDesktopUi) {
-            post {
-                // Make fixed width and height of the container, so it does not shrink with parent.
-                expandedContainer.layoutParams =
-                    LayoutParams(expandedContainer.width, expandedContainer.height).apply {
-                        gravity = Gravity.CENTER
-                    }
-            }
-        }
-
         // Use a ViewTreeObserver to get dimensions after the first layout pass
         viewTreeObserver.addOnGlobalLayoutListener(
             object : ViewTreeObserver.OnGlobalLayoutListener {
                 override fun onGlobalLayout() {
+                    // The first passes can come before the entry has a width; sizes taken then
+                    // pin the carousel to a zero-wide column whose text wraps a letter per line.
+                    if (width == 0) return
                     // Ensure we only run this once
                     viewTreeObserver.removeOnGlobalLayoutListener(this)
+
+                    // For desktop UI, the wallpaper entry does not expand and collapse when
+                    // scrolling. It is either initially expanded if there are carousel items or
+                    // collapsed if no items.
+                    if (!shouldShowDesktopUi) {
+                        // Make fixed width and height of the container, so it does not shrink
+                        // with parent.
+                        expandedContainer.layoutParams =
+                            LayoutParams(expandedContainer.width, expandedContainer.height).apply {
+                                gravity = Gravity.CENTER
+                            }
+                    }
 
                     // Capture the fully expanded dimensions (default state)
                     expandedWidth = width

@@ -71,6 +71,7 @@ object BasePreviewBinder {
         onPreviewReady: ((Screen) -> Unit)? = null,
         onPreviewSurfaceDestroyed: ((Screen) -> Unit)? = null,
         clockViewFactory: ClockViewFactory,
+        independentPreviews: Boolean = false,
     ) {
         val wallpaperSurface: SurfaceView = view.requireViewById(R.id.wallpaper_surface)
         val workspaceSurface: SurfaceView = view.requireViewById(R.id.workspace_surface)
@@ -95,7 +96,7 @@ object BasePreviewBinder {
                             viewModel.lockPreviewAlpha
                         }
                     previewAlpha.collect {
-                        if (it.alpha == 0f) {
+                        if (!independentPreviews && it.alpha == 0f) {
                             view.importantForAccessibility =
                                 View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
                         } else {
@@ -116,10 +117,10 @@ object BasePreviewBinder {
                         )
                         .collect { (wallpaper, selectedPreviewScreen, isPreviewClickable) ->
                             if (isPreviewClickable) {
-                                if (selectedPreviewScreen == screen) {
+                                if (independentPreviews || selectedPreviewScreen == screen) {
                                     view.setOnClickListener { onLaunchPreview?.invoke(wallpaper) }
                                     // Set selected state to be announced for Talkback
-                                    view.isSelected = true
+                                    view.isSelected = !independentPreviews
                                 } else {
                                     view.setOnClickListener { onTransitionToScreen?.invoke(screen) }
                                     // Set selected state to be announced for Talkback

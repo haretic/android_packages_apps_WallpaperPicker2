@@ -87,14 +87,17 @@ object CustomizationPickerBinder2 {
             view.requireViewById(R.id.home_customization_option_container)
         val previewPager: ClickableMotionLayout = view.requireViewById(R.id.preview_pager)
 
-        previewPager.setOnTransitionCompleted { currentId ->
-            val screen =
-                when (currentId) {
-                    R.id.lock_preview_selected -> LOCK_SCREEN
-                    R.id.home_preview_selected -> HOME_SCREEN
-                    else -> return@setOnTransitionCompleted
-                }
-            viewModel.selectPreviewScreen(screen)
+        val useWheelStyles = view.findViewById<View>(R.id.wheel_styles_scroll_view) != null
+        if (!useWheelStyles) {
+            previewPager.setOnTransitionCompleted { currentId ->
+                val screen =
+                    when (currentId) {
+                        R.id.lock_preview_selected -> LOCK_SCREEN
+                        R.id.home_preview_selected -> HOME_SCREEN
+                        else -> return@setOnTransitionCompleted
+                    }
+                viewModel.selectPreviewScreen(screen)
+            }
         }
 
         lifecycleOwner.lifecycleScope.launch {
@@ -114,6 +117,7 @@ object CustomizationPickerBinder2 {
 
                 launch {
                     viewModel.selectedPreviewScreen.collect {
+                        if (useWheelStyles) return@collect
                         when (it) {
                             LOCK_SCREEN -> {
                                 if (previewPager.currentState != R.id.lock_preview_selected) {
@@ -147,18 +151,24 @@ object CustomizationPickerBinder2 {
             }
         }
 
-        WallpaperPickerEntryBinder.bind(
-            view = view.requireViewById(R.id.wallpaper_picker_entry),
-            viewModel = viewModel,
-            colorUpdateViewModel = colorUpdateViewModel,
-            lifecycleOwner = lifecycleOwner,
-            navigateToWallpaperCategoriesScreen = navigateToWallpaperCategoriesScreen,
-            navigateToPreviewScreen = navigateToPreviewScreen,
-            navigateToWallpaperCollectionScreen = navigateToWallpaperCollectionScreen,
-            navigateToExtendedWallpaperEffects = navigateToExtendedWallpaperEffects,
-            curatedPhotosTimeUtil = curatedPhotosTimeUtil,
-            userEventLogger = userEventLogger,
-        )
+        if (useWheelStyles) {
+            view.requireViewById<View>(R.id.wheel_styles_wallpaper_button).setOnClickListener {
+                navigateToWallpaperCategoriesScreen(viewModel.selectedPreviewScreen.value)
+            }
+        } else {
+            WallpaperPickerEntryBinder.bind(
+                view = view.requireViewById(R.id.wallpaper_picker_entry),
+                viewModel = viewModel,
+                colorUpdateViewModel = colorUpdateViewModel,
+                lifecycleOwner = lifecycleOwner,
+                navigateToWallpaperCategoriesScreen = navigateToWallpaperCategoriesScreen,
+                navigateToPreviewScreen = navigateToPreviewScreen,
+                navigateToWallpaperCollectionScreen = navigateToWallpaperCollectionScreen,
+                navigateToExtendedWallpaperEffects = navigateToExtendedWallpaperEffects,
+                curatedPhotosTimeUtil = curatedPhotosTimeUtil,
+                userEventLogger = userEventLogger,
+            )
+        }
 
         customizationOptionsBinder.bind(
             customizationOptionsData,

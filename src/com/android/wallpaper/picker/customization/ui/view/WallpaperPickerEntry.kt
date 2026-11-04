@@ -116,7 +116,7 @@ constructor(context: Context, attrs: AttributeSet? = null) : FrameLayout(context
             object : ViewTreeObserver.OnGlobalLayoutListener {
                 override fun onGlobalLayout() {
                     // An embedded activity can be laid out at zero width first.
-                    if (expandedContainer.width == 0 || expandedContainer.height == 0) return
+                    if (width == 0 || expandedContainer.width == 0 || expandedContainer.height == 0) return
                     // Ensure we only run this once
                     viewTreeObserver.removeOnGlobalLayoutListener(this)
 

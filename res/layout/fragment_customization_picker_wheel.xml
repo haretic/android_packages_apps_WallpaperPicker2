@@ -48,14 +48,24 @@
 
                 <include layout="@layout/customization_picker_wheel_previews" />
 
+                <!-- haretic: a card row as the options below it, not bare text in a borderless
+                     button between the previews and the first header -->
                 <Button
                     android:id="@+id/wheel_styles_wallpaper_button"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:minHeight="48dp"
+                    android:minHeight="56dp"
                     android:layout_marginTop="4dp"
+                    android:paddingHorizontal="12dp"
+                    android:paddingVertical="4dp"
+                    android:gravity="start|center_vertical"
+                    android:background="@drawable/customization_option_entry_singleton_background"
+                    android:stateListAnimator="@null"
                     android:text="@string/wheel_styles_change_wallpaper"
                     android:textAllCaps="false"
+                    android:fontFamily="@*android:string/config_headlineFontFamily"
+                    android:letterSpacing="0"
+                    android:textColor="@color/system_on_surface"
                     android:textSize="20sp" />
 
                 <TextView
